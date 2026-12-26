@@ -42,8 +42,37 @@ var __name=function(f){return f};(function chatWidget() {
     else { fq.hidden = true; if (need != 'off' && !(ct.email || ct.phone) && !ls('rp_skip')) { pre.hidden = false; msgs.hidden = true; cf.hidden = true; t0 = Date.now() } else start() }
   };
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => setTab(b.dataset.t)); fs.oninput = () => renderFq(fs.value);
-  const toggle = open => { pan.hidden = !open; btn.setAttribute('aria-expanded', open); if (open) { setTab('chat'); if (!opened) { opened = 1; dl('rp_chat_open'); ev('chat_open') } } };
-  btn.onclick = () => toggle(pan.hidden); $('[data-c]').onclick = () => toggle(false);
+  st.textContent += '#rpc .b{touch-action:none}#rpc.mv{right:auto;bottom:auto}#rpc.mv.drag .b{cursor:grabbing}#rpc.mv .p{transition:none}';
+  const CM = 16, CK = 'rp_cpos', mini = () => matchMedia('(max-width:600px)').matches && root.classList.contains('fs');
+  let cdrag = 0, cmoved = 0;
+  const cbox = () => { const r = btn.getBoundingClientRect(); return { w: r.width, h: r.height } };
+  const cput = (x, y) => { const b = cbox(), mx = Math.max(CM, innerWidth - b.w - CM), my = Math.max(CM, innerHeight - b.h - CM); root.classList.add('mv'); root.style.left = Math.min(Math.max(x, CM), mx) + 'px'; root.style.top = Math.min(Math.max(y, CM), my) + 'px'; place() };
+  const csave = () => { const b = cbox(), r = btn.getBoundingClientRect(), rx = Math.max(1, innerWidth - b.w - 2 * CM), ry = Math.max(1, innerHeight - b.h - 2 * CM); ls(CK, JSON.stringify({ x: +((r.left - CM) / rx).toFixed(4), y: +((r.top - CM) / ry).toFixed(4) })) };
+  const csnap = () => { const b = cbox(), r = btn.getBoundingClientRect(), dl = r.left, dr = innerWidth - r.right, dt = r.top, db = innerHeight - r.bottom, m = Math.min(dl, dr, dt, db); let x = r.left, y = r.top; if (m == dl) x = CM; else if (m == dr) x = innerWidth - b.w - CM; else if (m == dt) y = CM; else y = innerHeight - b.h - CM; cput(x, y); csave() };
+  const place = () => {
+    if (pan.hidden) return; if (!root.classList.contains('mv') || mini()) { ['position', 'left', 'top', 'right', 'bottom', 'maxHeight'].forEach(k => pan.style[k] = ''); return }
+    const r = btn.getBoundingClientRect(), G = 12, up = r.top - G >= innerHeight - r.bottom - G, room = Math.max(200, Math.floor((up ? r.top : innerHeight - r.bottom) - G - 8));
+    pan.style.position = 'fixed'; pan.style.right = 'auto'; pan.style.bottom = 'auto'; pan.style.maxHeight = room + 'px';
+    const pw = pan.offsetWidth, ph = Math.min(pan.offsetHeight, room), cx = r.left + r.width / 2, left = cx > innerWidth / 2 ? r.right - pw : r.left;
+    pan.style.left = Math.min(Math.max(left, 8), Math.max(8, innerWidth - pw - 8)) + 'px'; pan.style.top = Math.max(8, up ? r.top - G - ph : r.bottom + G) + 'px';
+  };
+  const capply = () => { let p = null; try { p = JSON.parse(ls(CK) || 'null') } catch (e) {} if (!p || typeof p.x != 'number' || typeof p.y != 'number') return; const b = cbox(); cput(CM + Math.min(1, Math.max(0, p.x)) * Math.max(1, innerWidth - b.w - 2 * CM), CM + Math.min(1, Math.max(0, p.y)) * Math.max(1, innerHeight - b.h - 2 * CM)) };
+  btn.title = btn.title || 'Drag to move this chat button. Shift + arrow keys also move it.';
+  btn.addEventListener('pointerdown', e => {
+    if (e.button || !e.isPrimary) return; const r = btn.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, ox = r.left, oy = r.top; cmoved = 0;
+    const mv = ev2 => { const dx = ev2.clientX - sx, dy = ev2.clientY - sy; if (!cmoved && Math.abs(dx) + Math.abs(dy) < 7) return; if (!cmoved) { cmoved = 1; root.classList.add('drag'); try { btn.setPointerCapture(e.pointerId) } catch (x) {} } cput(ox + dx, oy + dy) };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); root.classList.remove('drag'); if (cmoved) { cdrag = 1; setTimeout(() => { cdrag = 0 }, 60); csnap() } };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+  btn.addEventListener('keydown', e => {
+    if (!e.shiftKey) return; const r = btn.getBoundingClientRect(), S = 24;
+    if (e.key == 'Home') { e.preventDefault(); root.classList.remove('mv'); root.style.left = root.style.top = ''; try { localStorage.removeItem(CK) } catch (x) {} place(); return }
+    const d = { ArrowLeft: [-S, 0], ArrowRight: [S, 0], ArrowUp: [0, -S], ArrowDown: [0, S] }[e.key]; if (!d) return; e.preventDefault(); cput(r.left + d[0], r.top + d[1]); csave();
+  });
+  addEventListener('resize', () => { if (root.classList.contains('mv')) { capply(); place() } });
+  capply();
+  const toggle = open => { pan.hidden = !open; btn.setAttribute('aria-expanded', open); if (open) { place(); setTab('chat'); if (!opened) { opened = 1; dl('rp_chat_open'); ev('chat_open') } } };
+  btn.onclick = () => { if (cdrag) return; toggle(pan.hidden) }; $('[data-c]').onclick = () => toggle(false);
   fetch(o + 'faqs?site=' + K.site).then(r => r.json()).then(j => { FQ = j.faqs || []; tabs.hidden = !FQ.length; if (started) chips() }).catch(() => {});
   const save = () => { ls('rp_ct', JSON.stringify({ name: ct.name, email: ct.email, phone: ct.phone })); ls('rp_skip', 1) };
   pf.onsubmit = async e => {
