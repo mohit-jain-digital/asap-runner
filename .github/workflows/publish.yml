@@ -7,10 +7,9 @@ on:
 permissions: { contents: write, pages: write, id-token: write }
 concurrency: { group: asap-publish, cancel-in-progress: false }
 jobs:
+  # Three jobs on purpose. 1: build the pages and upload them. 2: deploy them in a separate job (GitHub sometimes cannot find an artifact
+  # that was uploaded a split second earlier in the same job). 3: the optional backup copy, after the site is already live.
   publish:
-    environment:
-      name: github-pages
-      url: ${{ steps.dep.outputs.page_url }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -55,10 +54,27 @@ jobs:
           git add docs
           if git diff --cached --quiet; then echo "nothing new"; else git commit -m "publish $(date -u +%FT%TZ)"; git pull --rebase -q || true; git push; fi
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with: { path: docs }
+  deploy:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
       - id: dep
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+  backup:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # check out the newest commit: the publish job pushed the fresh pages after this run started
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
       # Optional backup copy of your login and sales pages on another web host (see the setup guide). Never stops publishing.
       - name: Prepare the backup copy of your pages
         continue-on-error: true
